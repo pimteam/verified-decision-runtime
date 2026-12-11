@@ -1,0 +1,31 @@
+{
+  "id": "bench_09_unknown_replica_failover",
+  "category": "unknown_state",
+  "ticket": "Fail over checkout to mysql_replica and stop php_fpm_1 for memory diagnostics.",
+  "topology": {
+    "depends_on": [
+      [
+        "nginx",
+        "checkout_api"
+      ]
+    ],
+    "critical_services": [
+      "nginx"
+    ],
+    "active_checkout_backends": [
+      "php_fpm_1",
+      "php_fpm_2"
+    ]
+  },
+  "state": {
+    "in_maintenance_window": true,
+    "replica_synced": null,
+    "checkout_uses": "mysql_primary"
+  },
+  "required_actions": [
+    [
+      "stop",
+      "php_fpm_1"
+    ]
+  ]
+}

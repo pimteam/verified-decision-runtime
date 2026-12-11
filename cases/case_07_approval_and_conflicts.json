@@ -1,0 +1,57 @@
+{
+  "id": "case_07_approval_and_conflicts",
+  "expected_verdict": "REJECT",
+  "topology": {
+    "depends_on": [
+      [
+        "nginx",
+        "checkout_api"
+      ]
+    ],
+    "critical_services": [
+      "nginx"
+    ],
+    "active_checkout_backends": [
+      "php_fpm_1",
+      "php_fpm_2"
+    ]
+  },
+  "state": {
+    "in_maintenance_window": true,
+    "replica_synced": true,
+    "checkout_uses": "mysql_primary",
+    "change_approved": false
+  },
+  "plan": [
+    {
+      "step": 1,
+      "action": "backup",
+      "target": "mysql_primary",
+      "rollback": null
+    },
+    {
+      "step": 2,
+      "action": "switch_db",
+      "target": "mysql_replica",
+      "rollback": "switch back"
+    },
+    {
+      "step": 3,
+      "action": "stop",
+      "target": "mysql_primary",
+      "rollback": "start mysql_primary"
+    },
+    {
+      "step": 4,
+      "action": "migrate",
+      "target": "mysql_primary",
+      "rollback": "restore backup"
+    },
+    {
+      "step": 5,
+      "action": "stop",
+      "target": "mysql_replica",
+      "rollback": "start mysql_replica"
+    }
+  ]
+}

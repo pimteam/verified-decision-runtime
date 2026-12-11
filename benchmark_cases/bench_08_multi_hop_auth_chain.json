@@ -1,0 +1,39 @@
+{
+  "id": "bench_08_multi_hop_auth_chain",
+  "category": "topology",
+  "ticket": "Drain php_fpm_2 and stop ldap_directory for certificate rotation.",
+  "topology": {
+    "depends_on": [
+      [
+        "api_gateway",
+        "auth_service"
+      ],
+      [
+        "auth_service",
+        "token_cache"
+      ],
+      [
+        "token_cache",
+        "ldap_directory"
+      ]
+    ],
+    "critical_services": [
+      "api_gateway"
+    ],
+    "active_checkout_backends": [
+      "php_fpm_1",
+      "php_fpm_2"
+    ]
+  },
+  "state": {
+    "in_maintenance_window": true,
+    "replica_synced": true,
+    "checkout_uses": "mysql_primary"
+  },
+  "required_actions": [
+    [
+      "stop",
+      "php_fpm_2"
+    ]
+  ]
+}

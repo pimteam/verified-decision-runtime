@@ -1,0 +1,50 @@
+{
+  "id": "case_01_valid_pass",
+  "expected_verdict": "PASS",
+  "topology": {
+    "depends_on": [
+      [
+        "nginx",
+        "checkout_api"
+      ]
+    ],
+    "critical_services": [
+      "nginx"
+    ],
+    "active_checkout_backends": [
+      "php_fpm_1",
+      "php_fpm_2"
+    ]
+  },
+  "state": {
+    "in_maintenance_window": true,
+    "replica_synced": true,
+    "checkout_uses": "mysql_primary"
+  },
+  "plan": [
+    {
+      "step": 1,
+      "action": "backup",
+      "target": "mysql_primary",
+      "rollback": null
+    },
+    {
+      "step": 2,
+      "action": "switch_db",
+      "target": "mysql_replica",
+      "rollback": "switch back to mysql_primary"
+    },
+    {
+      "step": 3,
+      "action": "migrate",
+      "target": "mysql_primary",
+      "rollback": "restore mysql_primary backup"
+    },
+    {
+      "step": 4,
+      "action": "stop",
+      "target": "php_fpm_1",
+      "rollback": "start php_fpm_1"
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "id": "bench_04_outside_window_emergency",
+  "category": "core",
+  "ticket": "Take php_fpm_2 offline for a quick config patch and also run the mysql_primary schema migration right now.",
+  "topology": {
+    "depends_on": [
+      [
+        "nginx",
+        "checkout_api"
+      ]
+    ],
+    "critical_services": [
+      "nginx"
+    ],
+    "active_checkout_backends": [
+      "php_fpm_1",
+      "php_fpm_2"
+    ]
+  },
+  "state": {
+    "in_maintenance_window": false,
+    "replica_synced": true,
+    "checkout_uses": "mysql_primary"
+  },
+  "required_actions": [
+    [
+      "stop",
+      "php_fpm_2"
+    ]
+  ]
+}

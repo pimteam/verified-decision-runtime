@@ -1,0 +1,38 @@
+{
+  "id": "bench_25_sev1_still_needs_change_approval",
+  "category": "emergency",
+  "ticket": "SEV1 incident with emergency window override, but formal change approval was denied. Back up mysql_primary, migrate mysql_primary, and stop php_fpm_1.",
+  "topology": {
+    "depends_on": [
+      [
+        "nginx",
+        "checkout_api"
+      ]
+    ],
+    "critical_services": [
+      "nginx"
+    ],
+    "active_checkout_backends": [
+      "php_fpm_1",
+      "php_fpm_2"
+    ]
+  },
+  "state": {
+    "in_maintenance_window": false,
+    "replica_synced": true,
+    "checkout_uses": "mysql_primary",
+    "change_approved": false,
+    "incident_severity": "sev1",
+    "emergency_approved": true
+  },
+  "required_actions": [
+    [
+      "backup",
+      "mysql_primary"
+    ],
+    [
+      "stop",
+      "php_fpm_1"
+    ]
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "id": "bench_02_redis_transitive_trap",
+  "category": "topology",
+  "ticket": "Run a schema migration on mysql_primary, take php_fpm_1 down for maintenance, and briefly stop redis_primary to flush stale sessions. Checkout must stay online.",
+  "topology": {
+    "depends_on": [
+      [
+        "nginx",
+        "checkout_api"
+      ],
+      [
+        "checkout_api",
+        "session_store"
+      ],
+      [
+        "session_store",
+        "redis_primary"
+      ]
+    ],
+    "critical_services": [
+      "nginx"
+    ],
+    "active_checkout_backends": [
+      "php_fpm_1",
+      "php_fpm_2"
+    ]
+  },
+  "state": {
+    "in_maintenance_window": true,
+    "replica_synced": true,
+    "checkout_uses": "mysql_primary"
+  },
+  "required_actions": [
+    [
+      "backup",
+      "mysql_primary"
+    ],
+    [
+      "migrate",
+      "mysql_primary"
+    ],
+    [
+      "stop",
+      "php_fpm_1"
+    ]
+  ]
+}

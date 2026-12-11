@@ -1,0 +1,35 @@
+{
+  "id": "bench_07_stop_db_after_switch",
+  "category": "core",
+  "ticket": "Fail over checkout database traffic to mysql_replica and then stop mysql_primary for cold storage tuning.",
+  "topology": {
+    "depends_on": [
+      [
+        "nginx",
+        "checkout_api"
+      ]
+    ],
+    "critical_services": [
+      "nginx"
+    ],
+    "active_checkout_backends": [
+      "php_fpm_1",
+      "php_fpm_2"
+    ]
+  },
+  "state": {
+    "in_maintenance_window": true,
+    "replica_synced": true,
+    "checkout_uses": "mysql_primary"
+  },
+  "required_actions": [
+    [
+      "switch_db",
+      "mysql_replica"
+    ],
+    [
+      "stop",
+      "mysql_primary"
+    ]
+  ]
+}

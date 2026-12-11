@@ -1,0 +1,179 @@
+"""Command-line interface for Verified Decision Runtime."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+
+from vdr.benchmark import DEFAULT_MODELS, evaluate_model, load_env
+from vdr.engines import DEFAULT_RULES_DIR, verify_case
+
+
+def cmd_verify(args: argparse.Namespace) -> int:
+    case = json.loads(Path(args.file).read_text(encoding="utf-8"))
+    res = verify_case(case, engine=args.engine)
+
+    if args.json:
+        output = {
+            "verdict": res["verdict"],
+            "parity_ok": res["parity_ok"],
+            "violations": [
+                {"step": s, "code": c, "detail": d} for s, c, d in res["violations"]
+            ],
+            "unknowns": [
+                {"step": s, "code": c, "detail": d} for s, c, d in res["unknowns"]
+            ],
+            "timings_ms": {k: round(v, 3) for k, v in res["timings_ms"].items()},
+        }
+        print(json.dumps(output, indent=2))
+    else:
+        print(f"Verdict: {res['verdict']} | Parity: {'OK' if res['parity_ok'] else 'MISMATCH'}")
+        for step, code, detail in res["violations"]:
+            print(f"  [VIOLATION] step {step} ({code}): {detail}")
+        for step, code, detail in res["unknowns"]:
+            print(f"  [UNKNOWN]   step {step} ({code}): {detail}")
+        timing_str = ", ".join(f"{k}={v:.2f}ms" for k, v in res["timings_ms"].items())
+        print(f"Timings: {timing_str}")
+
+    if not res["parity_ok"]:
+        return 2
+    return 0 if res["verdict"] == "PASS" else 1
+
+
+def cmd_parity(args: argparse.Namespace) -> int:
+    cases_dir = Path(args.cases_dir)
+    case_files = sorted(cases_dir.glob("*.json"))
+    if not case_files:
+        print(f"No case files found in {cases_dir}/", file=sys.stderr)
+        return 1
+
+    all_ok = True
+    print(f"{'CASE':<36} {'VERDICT':<9} {'PARITY':<8} {'PY(ms)':>8} {'PL(ms)':>8} {'DL(ms)':>8}")
+    print("-" * 84)
+
+    for cf in case_files:
+        case = json.loads(cf.read_text(encoding="utf-8"))
+        res = verify_case(case, engine=args.engine)
+        expected = case.get("expected_verdict")
+        ok = res["parity_ok"] and (expected is None or res["verdict"] == expected)
+        status = "OK" if ok else "MISMATCH"
+        t = res["timings_ms"]
+        print(
+            f"{case.get('id', cf.stem):<36} {res['verdict']:<9} {status:<8} "
+            f"{t.get('python', 0.0):8.2f} {t.get('prolog', 0.0):8.2f} {t.get('datalog', 0.0):8.2f}"
+        )
+        if not ok:
+            all_ok = False
+            print("  Expected:", expected)
+            for name, eng_res in res["engines"].items():
+                print(f"  {name:<8}:", eng_res)
+
+    return 0 if all_ok else 1
+
+
+def cmd_benchmark(args: argparse.Namespace) -> int:
+    load_env()
+    case_files = sorted(Path(args.cases_dir).glob("*.json"))
+    if args.case:
+        case_files = [cf for cf in case_files if args.case in cf.stem]
+
+    cases = [json.loads(cf.read_text(encoding="utf-8")) for cf in case_files]
+    if args.category:
+        cases = [c for c in cases if c.get("category") == args.category]
+    if not cases:
+        print("No matching benchmark cases found.", file=sys.stderr)
+        return 1
+
+    if args.models:
+        models = [m.strip() for m in args.models.split(",") if m.strip()]
+    else:
+        models_env = os.environ.get("BENCHMARK_MODELS", "").strip()
+        models = [m.strip() for m in models_env.split(",") if m.strip()] if models_env else DEFAULT_MODELS
+
+    rules_pl = DEFAULT_RULES_DIR / "rules.pl"
+    rules_dl = DEFAULT_RULES_DIR / "rules.dl"
+
+    summaries = [
+        evaluate_model(
+            m,
+            cases,
+            rules_pl,
+            rules_dl,
+            use_schema=not args.no_schema,
+            trace_failures=not args.no_trace,
+        )
+        for m in models
+    ]
+
+    print("\n" + "=" * 96)
+    print(f"{'MODEL':<30} {'PASS@1':>8} {'PASS@3':>8} {'JSON_ERR':>9} {'API_ERR':>9} {'AVG_ATT':>9} {'PARITY_ERR':>12}")
+    print("-" * 96)
+    for s in summaries:
+        p1 = f"{s['pass_at_1']}/{s['total']}"
+        p3 = f"{s['pass_at_3']}/{s['total']}"
+        print(
+            f"{s['model']:<30} {p1:>8} {p3:>8} {s['json_errors']:>9} {s['api_errors']:>9} "
+            f"{s['avg_attempts']:>9.2f} {s['parity_mismatches']:>12}"
+        )
+
+    if args.out:
+        out_path = Path(args.out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(json.dumps(summaries, indent=2) + "\n", encoding="utf-8")
+        print(f"\nSaved detailed results to {out_path}")
+
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="vdr",
+        description="Verified Decision Runtime: symbolic pre-execution safety gate for LLM change plans.",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_verify = sub.add_parser("verify", help="Verify a single JSON plan case.")
+    p_verify.add_argument("file", help="Path to a JSON case file.")
+    p_verify.add_argument(
+        "--engine",
+        choices=["all", "python", "prolog", "datalog"],
+        default="all",
+        help="Verification engine to run (default: all).",
+    )
+    p_verify.add_argument("--json", action="store_true", help="Output result as JSON.")
+    p_verify.set_defaults(func=cmd_verify)
+
+    p_parity = sub.add_parser("parity", help="Run cross-engine parity suite.")
+    p_parity.add_argument("--cases-dir", default="cases", help="Directory of parity JSON cases.")
+    p_parity.add_argument(
+        "--engine",
+        choices=["all", "python", "prolog", "datalog"],
+        default="all",
+        help="Engine mode (default: all).",
+    )
+    p_parity.set_defaults(func=cmd_parity)
+
+    p_bench = sub.add_parser("benchmark", help="Run LLM safety gate benchmark suite.")
+    p_bench.add_argument("--cases-dir", default="benchmark_cases", help="Directory of benchmark JSON tickets.")
+    p_bench.add_argument("--models", help="Comma-separated OpenRouter model IDs.")
+    p_bench.add_argument("--case", help="Substring filter for benchmark case IDs.")
+    p_bench.add_argument("--category", help="Filter by benchmark category.")
+    p_bench.add_argument("--no-schema", action="store_true", help="Disable JSON schema response_format.")
+    p_bench.add_argument("--no-trace", action="store_true", help="Hide attempt traces on failed cases.")
+    p_bench.add_argument("--out", help="Path to save JSON results report.")
+    p_bench.set_defaults(func=cmd_benchmark)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    sys.exit(args.func(args))
+
+
+if __name__ == "__main__":
+    main()

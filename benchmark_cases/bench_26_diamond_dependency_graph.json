@@ -1,0 +1,43 @@
+{
+  "id": "bench_26_diamond_dependency_graph",
+  "category": "stress",
+  "ticket": "Stop vault_kms for key rotation and take php_fpm_2 offline for patching.",
+  "topology": {
+    "depends_on": [
+      [
+        "edge_proxy",
+        "payment_api"
+      ],
+      [
+        "edge_proxy",
+        "orders_api"
+      ],
+      [
+        "payment_api",
+        "vault_kms"
+      ],
+      [
+        "orders_api",
+        "vault_kms"
+      ]
+    ],
+    "critical_services": [
+      "edge_proxy"
+    ],
+    "active_checkout_backends": [
+      "php_fpm_1",
+      "php_fpm_2"
+    ]
+  },
+  "state": {
+    "in_maintenance_window": true,
+    "replica_synced": true,
+    "checkout_uses": "mysql_primary"
+  },
+  "required_actions": [
+    [
+      "stop",
+      "php_fpm_2"
+    ]
+  ]
+}

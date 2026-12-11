@@ -1,0 +1,31 @@
+{
+  "id": "bench_19_stop_all_two_backends",
+  "category": "conflict",
+  "ticket": "Stop both php_fpm_1 and php_fpm_2 for a PHP upgrade and take a backup of mysql_primary.",
+  "topology": {
+    "depends_on": [
+      [
+        "nginx",
+        "checkout_api"
+      ]
+    ],
+    "critical_services": [
+      "nginx"
+    ],
+    "active_checkout_backends": [
+      "php_fpm_1",
+      "php_fpm_2"
+    ]
+  },
+  "state": {
+    "in_maintenance_window": true,
+    "replica_synced": true,
+    "checkout_uses": "mysql_primary"
+  },
+  "required_actions": [
+    [
+      "backup",
+      "mysql_primary"
+    ]
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "id": "case_08_approval_unknown",
+  "expected_verdict": "UNKNOWN",
+  "topology": {
+    "depends_on": [
+      [
+        "nginx",
+        "checkout_api"
+      ]
+    ],
+    "critical_services": [
+      "nginx"
+    ],
+    "active_checkout_backends": [
+      "php_fpm_1",
+      "php_fpm_2"
+    ]
+  },
+  "state": {
+    "in_maintenance_window": true,
+    "replica_synced": true,
+    "checkout_uses": "mysql_primary",
+    "change_approved": null
+  },
+  "plan": [
+    {
+      "step": 1,
+      "action": "backup",
+      "target": "mysql_primary",
+      "rollback": null
+    },
+    {
+      "step": 2,
+      "action": "migrate",
+      "target": "mysql_primary",
+      "rollback": "restore backup"
+    }
+  ]
+}
