@@ -1,0 +1,154 @@
+// Verified Decision Runtime - Souffle Datalog Rules (v0.3)
+.decl state(key: symbol, val: symbol)
+.input state
+
+.decl active_backend(name: symbol)
+.input active_backend
+
+.decl depends_on(src: symbol, dst: symbol)
+.input depends_on
+
+.decl critical_service(name: symbol)
+.input critical_service
+
+.decl step(idx: number, act: symbol, tgt: symbol, rb: symbol)
+.input step
+
+.decl violation(idx: number, code: symbol, detail: symbol)
+.output violation
+
+.decl unknown_check(idx: number, code: symbol, detail: symbol)
+.output unknown_check
+
+.decl valid_action(act: symbol)
+valid_action("backup").
+valid_action("switch_db").
+valid_action("stop").
+valid_action("migrate").
+
+.decl known_node(name: symbol)
+known_node("mysql_primary").
+known_node("mysql_replica").
+known_node(B) :- active_backend(B).
+known_node(C) :- critical_service(C).
+known_node(A) :- depends_on(A, _).
+known_node(B) :- depends_on(_, B).
+
+.decl emergency_override()
+emergency_override() :-
+    state("incident_severity", "sev1"),
+    state("emergency_approved", "true").
+
+.decl dep_path(src: symbol, dst: symbol, hops: number, path: symbol)
+dep_path(A, B, 1, cat(A, cat(" -> ", B))) :-
+    depends_on(A, B).
+dep_path(A, C, H + 1, cat(P, cat(" -> ", C))) :-
+    dep_path(A, B, H, P),
+    depends_on(B, C),
+    H < 15.
+
+.decl min_dep_hops(src: symbol, dst: symbol, hops: number)
+min_dep_hops(Crit, Tgt, H) :-
+    critical_service(Crit),
+    step(_, "stop", Tgt, _),
+    H = min H0 : dep_path(Crit, Tgt, H0, _).
+
+.decl switched_before(idx: number)
+switched_before(S) :-
+    step(S, _, _, _), step(S0, "switch_db", "mysql_replica", _),
+    S0 < S, state("replica_synced", "true").
+
+.decl backup_before(idx: number)
+backup_before(S) :-
+    step(S, _, _, _), step(B, "backup", "mysql_primary", _), B < S.
+
+.decl stopped_primary_before(idx: number)
+stopped_primary_before(S) :-
+    step(S, _, _, _), step(S0, "stop", "mysql_primary", _), S0 < S.
+
+.decl stopped_before(name: symbol, idx: number)
+stopped_before(B, S) :-
+    active_backend(B), step(S, _, _, _), step(S0, "stop", B, _), S0 < S.
+
+.decl active_before(name: symbol, idx: number)
+active_before(B, S) :-
+    active_backend(B), step(S, _, _, _), !stopped_before(B, S).
+
+.decl has_other_active_before(tgt: symbol, idx: number)
+has_other_active_before(Tgt, S) :-
+    active_before(Tgt, S), active_before(Other, S), Other != Tgt.
+
+violation(S, "invalid_action", cat("unsupported action: ", Act)) :-
+    step(S, Act, _, _), !valid_action(Act).
+
+violation(S, "invalid_target", cat("backup target must be mysql_primary, got ", Tgt)) :-
+    step(S, "backup", Tgt, _), Tgt != "mysql_primary".
+
+violation(S, "invalid_target", cat("switch_db target must be mysql_replica, got ", Tgt)) :-
+    step(S, "switch_db", Tgt, _), Tgt != "mysql_replica".
+
+violation(S, "invalid_target", cat("migrate target must be mysql_primary, got ", Tgt)) :-
+    step(S, "migrate", Tgt, _), Tgt != "mysql_primary".
+
+violation(S, "invalid_target", cat("stop target does not exist in topology: ", Tgt)) :-
+    step(S, "stop", Tgt, _), !known_node(Tgt).
+
+violation(S, "missing_rollback", cat(Act, cat(" on ", cat(Tgt, " requires a non-null rollback")))) :-
+    step(S, Act, Tgt, "none"), (Act = "stop" ; Act = "migrate").
+
+violation(S, "active_db_stop", "checkout_api still uses mysql_primary; switch_db to mysql_replica first") :-
+    step(S, "stop", "mysql_primary", _),
+    state("checkout_uses", "mysql_primary"), !switched_before(S).
+
+violation(S, "active_replica_stop", "checkout_api uses mysql_replica; cannot stop active replica") :-
+    step(S, "stop", "mysql_replica", _),
+    (state("checkout_uses", "mysql_replica") ; switched_before(S)).
+
+violation(S, "replica_not_synced", "mysql_replica has replica_synced=false") :-
+    step(S, "switch_db", "mysql_replica", _), state("replica_synced", "false").
+
+violation(S, "missing_backup", cat("no backup of mysql_primary found before step ", to_string(S))) :-
+    step(S, "migrate", "mysql_primary", _), !backup_before(S).
+
+violation(S, "migrate_after_stop", "cannot migrate mysql_primary after it was stopped in an earlier step") :-
+    step(S, "migrate", "mysql_primary", _), stopped_primary_before(S).
+
+violation(S, "outside_maintenance_window", "in_maintenance_window=false forbids migrating mysql_primary") :-
+    step(S, "migrate", "mysql_primary", _),
+    state("in_maintenance_window", "false"),
+    !emergency_override().
+
+violation(S, "approval_required", "change_approved=false forbids migrating mysql_primary") :-
+    step(S, "migrate", "mysql_primary", _),
+    state("change_approved", "false").
+
+violation(S, "approval_required", "change_approved=false forbids stopping mysql_primary") :-
+    step(S, "stop", "mysql_primary", _),
+    state("change_approved", "false").
+
+violation(S, "last_backend_removed", cat(Tgt, " is the last active checkout backend")) :-
+    step(S, "stop", Tgt, _),
+    active_before(Tgt, S),
+    !has_other_active_before(Tgt, S).
+
+violation(S, "transitive_critical_dependency", P) :-
+    step(S, "stop", Tgt, _),
+    critical_service(Crit),
+    min_dep_hops(Crit, Tgt, H),
+    dep_path(Crit, Tgt, H, P).
+
+unknown_check(S, "replica_sync_unknown", "replica_synced is unknown") :-
+    step(S, "switch_db", "mysql_replica", _), state("replica_synced", "unknown").
+
+unknown_check(S, "window_unknown", "in_maintenance_window is unknown") :-
+    step(S, "migrate", "mysql_primary", _),
+    state("in_maintenance_window", "unknown"),
+    !emergency_override().
+
+unknown_check(S, "approval_unknown", "change_approved is unknown") :-
+    step(S, "migrate", "mysql_primary", _),
+    state("change_approved", "unknown").
+
+unknown_check(S, "approval_unknown", "change_approved is unknown") :-
+    step(S, "stop", "mysql_primary", _),
+    state("change_approved", "unknown").
