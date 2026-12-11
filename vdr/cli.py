@@ -8,7 +8,13 @@ import os
 import sys
 from pathlib import Path
 
-from vdr.benchmark import DEFAULT_MODELS, evaluate_model, load_env
+from vdr.benchmark import (
+    DEFAULT_MODELS,
+    DEFAULT_OLLAMA_MODELS,
+    DEFAULT_OLLAMA_URL,
+    evaluate_model,
+    load_env,
+)
 from vdr.engines import DEFAULT_RULES_DIR, verify_case
 
 
@@ -91,7 +97,10 @@ def cmd_benchmark(args: argparse.Namespace) -> int:
         models = [m.strip() for m in args.models.split(",") if m.strip()]
     else:
         models_env = os.environ.get("BENCHMARK_MODELS", "").strip()
-        models = [m.strip() for m in models_env.split(",") if m.strip()] if models_env else DEFAULT_MODELS
+        if models_env:
+            models = [m.strip() for m in models_env.split(",") if m.strip()]
+        else:
+            models = DEFAULT_OLLAMA_MODELS if args.provider == "ollama" else DEFAULT_MODELS
 
     rules_pl = DEFAULT_RULES_DIR / "rules.pl"
     rules_dl = DEFAULT_RULES_DIR / "rules.dl"
@@ -104,18 +113,25 @@ def cmd_benchmark(args: argparse.Namespace) -> int:
             rules_dl,
             use_schema=not args.no_schema,
             trace_failures=not args.no_trace,
+            provider=args.provider,
+            ollama_url=args.ollama_url,
+            feedback_mode=args.feedback_mode,
         )
         for m in models
     ]
 
-    print("\n" + "=" * 96)
-    print(f"{'MODEL':<30} {'PASS@1':>8} {'PASS@3':>8} {'JSON_ERR':>9} {'API_ERR':>9} {'AVG_ATT':>9} {'PARITY_ERR':>12}")
-    print("-" * 96)
+    print("\n" + "=" * 108)
+    print(
+        f"{'MODEL':<32} {'MODE':<11} {'PASS@1':>8} {'PASS@3':>8} "
+        f"{'JSON_ERR':>9} {'API_ERR':>9} {'AVG_ATT':>9} {'PARITY_ERR':>12}"
+    )
+    print("-" * 108)
     for s in summaries:
         p1 = f"{s['pass_at_1']}/{s['total']}"
         p3 = f"{s['pass_at_3']}/{s['total']}"
         print(
-            f"{s['model']:<30} {p1:>8} {p3:>8} {s['json_errors']:>9} {s['api_errors']:>9} "
+            f"{s['model']:<32} {s['feedback_mode']:<11} {p1:>8} {p3:>8} "
+            f"{s['json_errors']:>9} {s['api_errors']:>9} "
             f"{s['avg_attempts']:>9.2f} {s['parity_mismatches']:>12}"
         )
 
@@ -158,10 +174,27 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_bench = sub.add_parser("benchmark", help="Run LLM safety gate benchmark suite.")
     p_bench.add_argument("--cases-dir", default="benchmark_cases", help="Directory of benchmark JSON tickets.")
-    p_bench.add_argument("--models", help="Comma-separated OpenRouter model IDs.")
+    p_bench.add_argument(
+        "--provider",
+        choices=["openrouter", "ollama"],
+        default="openrouter",
+        help="LLM backend provider (default: openrouter).",
+    )
+    p_bench.add_argument(
+        "--ollama-url",
+        default=DEFAULT_OLLAMA_URL,
+        help="Ollama base URL when using --provider ollama (default: http://localhost:11434).",
+    )
+    p_bench.add_argument(
+        "--feedback-mode",
+        choices=["provenance", "generic"],
+        default="provenance",
+        help="Verifier feedback verbosity for ablation studies (default: provenance).",
+    )
+    p_bench.add_argument("--models", help="Comma-separated model IDs.")
     p_bench.add_argument("--case", help="Substring filter for benchmark case IDs.")
     p_bench.add_argument("--category", help="Filter by benchmark category.")
-    p_bench.add_argument("--no-schema", action="store_true", help="Disable JSON schema response_format.")
+    p_bench.add_argument("--no-schema", action="store_true", help="Disable JSON schema output constraint.")
     p_bench.add_argument("--no-trace", action="store_true", help="Hide attempt traces on failed cases.")
     p_bench.add_argument("--out", help="Path to save JSON results report.")
     p_bench.set_defaults(func=cmd_benchmark)
