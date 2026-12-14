@@ -21,7 +21,10 @@ jobs:
       - name: Install SWI-Prolog and Souffle
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends swi-prolog souffle
+          sudo apt-get install -y --no-install-recommends swi-prolog curl
+          curl -fsSLO https://github.com/souffle-lang/souffle/releases/download/2.5/x86_64-ubuntu-2404-souffle-2.5-Linux.deb
+          sudo apt-get install -y ./x86_64-ubuntu-2404-souffle-2.5-Linux.deb
+          rm -f x86_64-ubuntu-2404-souffle-2.5-Linux.deb
 
       - name: Install VDR package
         run: pip install --no-deps -e .
