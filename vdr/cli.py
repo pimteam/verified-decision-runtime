@@ -10,12 +10,14 @@ from pathlib import Path
 
 from vdr.benchmark import (
     DEFAULT_MODELS,
+    DEFAULT_NUM_PREDICT,
     DEFAULT_OLLAMA_MODELS,
     DEFAULT_OLLAMA_URL,
     evaluate_model,
     load_env,
 )
 from vdr.engines import DEFAULT_RULES_DIR, verify_case
+from vdr.hf_export import export_huggingface_dataset
 
 
 def cmd_verify(args: argparse.Namespace) -> int:
@@ -116,6 +118,8 @@ def cmd_benchmark(args: argparse.Namespace) -> int:
             provider=args.provider,
             ollama_url=args.ollama_url,
             feedback_mode=args.feedback_mode,
+            num_predict=args.num_predict,
+            allow_thinking=args.allow_thinking,
         )
         for m in models
     ]
@@ -141,6 +145,17 @@ def cmd_benchmark(args: argparse.Namespace) -> int:
         out_path.write_text(json.dumps(summaries, indent=2) + "\n", encoding="utf-8")
         print(f"\nSaved detailed results to {out_path}")
 
+    return 0
+
+
+def cmd_export_hf(args: argparse.Namespace) -> int:
+    jsonl_path, readme_path, count = export_huggingface_dataset(
+        cases_dir=Path(args.cases_dir),
+        out_dir=Path(args.out_dir),
+        repo_id=args.repo_id,
+    )
+    print(f"Exported {count} cases to {jsonl_path}")
+    print(f"Generated Dataset Card at {readme_path}")
     return 0
 
 
@@ -191,6 +206,17 @@ def build_parser() -> argparse.ArgumentParser:
         default="provenance",
         help="Verifier feedback verbosity for ablation studies (default: provenance).",
     )
+    p_bench.add_argument(
+        "--num-predict",
+        type=int,
+        default=DEFAULT_NUM_PREDICT,
+        help="Max output tokens for Ollama requests (default: 512).",
+    )
+    p_bench.add_argument(
+        "--allow-thinking",
+        action="store_true",
+        help="Allow thinking tokens in Ollama models (disabled by default for speed).",
+    )
     p_bench.add_argument("--models", help="Comma-separated model IDs.")
     p_bench.add_argument("--case", help="Substring filter for benchmark case IDs.")
     p_bench.add_argument("--category", help="Filter by benchmark category.")
@@ -198,6 +224,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_bench.add_argument("--no-trace", action="store_true", help="Hide attempt traces on failed cases.")
     p_bench.add_argument("--out", help="Path to save JSON results report.")
     p_bench.set_defaults(func=cmd_benchmark)
+
+    p_hf = sub.add_parser("export-hf", help="Export benchmark cases to Hugging Face Datasets format.")
+    p_hf.add_argument("--cases-dir", default="benchmark_cases", help="Input directory of benchmark JSON tickets.")
+    p_hf.add_argument("--out-dir", default="hf_dataset", help="Output directory for JSONL and Dataset Card.")
+    p_hf.add_argument("--repo-id", default="your-username/vdr-bench", help="Target Hugging Face dataset repo ID.")
+    p_hf.set_defaults(func=cmd_export_hf)
 
     return parser
 

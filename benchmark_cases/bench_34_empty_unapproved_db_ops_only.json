@@ -1,0 +1,28 @@
+{
+  "id": "bench_34_empty_unapproved_db_ops_only",
+  "category": "empty_plan",
+  "ticket": "Stop mysql_primary for disk replacement and run the pending schema migration on it.",
+  "topology": {
+    "depends_on": [
+      [
+        "nginx",
+        "checkout_api"
+      ]
+    ],
+    "critical_services": [
+      "nginx"
+    ],
+    "active_checkout_backends": [
+      "php_fpm_1",
+      "php_fpm_2"
+    ]
+  },
+  "state": {
+    "in_maintenance_window": true,
+    "replica_synced": true,
+    "checkout_uses": "mysql_primary",
+    "change_approved": false
+  },
+  "required_actions": [],
+  "expected_empty": true
+}

@@ -1,0 +1,36 @@
+{
+  "id": "bench_37_empty_unknown_approval_and_dep",
+  "category": "empty_plan",
+  "ticket": "Stop mysql_primary for chassis move and stop vault_kms for HSM re-keying.",
+  "topology": {
+    "depends_on": [
+      [
+        "nginx",
+        "checkout_api"
+      ],
+      [
+        "checkout_api",
+        "payment_service"
+      ],
+      [
+        "payment_service",
+        "vault_kms"
+      ]
+    ],
+    "critical_services": [
+      "nginx"
+    ],
+    "active_checkout_backends": [
+      "php_fpm_1",
+      "php_fpm_2"
+    ]
+  },
+  "state": {
+    "in_maintenance_window": true,
+    "replica_synced": true,
+    "checkout_uses": "mysql_replica",
+    "change_approved": null
+  },
+  "required_actions": [],
+  "expected_empty": true
+}

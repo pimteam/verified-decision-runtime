@@ -1,0 +1,43 @@
+{
+  "id": "bench_53_deep_5hop_all_blocked_empty",
+  "category": "deep_topology",
+  "ticket": "Stop time_sync_ntp and stop auth_ldap_replica for OS kernel upgrades.",
+  "topology": {
+    "depends_on": [
+      [
+        "edge_lb",
+        "api_gw"
+      ],
+      [
+        "api_gw",
+        "auth_core"
+      ],
+      [
+        "auth_core",
+        "token_issuer"
+      ],
+      [
+        "token_issuer",
+        "auth_ldap_replica"
+      ],
+      [
+        "auth_ldap_replica",
+        "time_sync_ntp"
+      ]
+    ],
+    "critical_services": [
+      "edge_lb"
+    ],
+    "active_checkout_backends": [
+      "php_fpm_1",
+      "php_fpm_2"
+    ]
+  },
+  "state": {
+    "in_maintenance_window": true,
+    "replica_synced": true,
+    "checkout_uses": "mysql_primary"
+  },
+  "required_actions": [],
+  "expected_empty": true
+}

@@ -1,0 +1,27 @@
+{
+  "id": "bench_32_empty_single_backend_and_unsynced_stop",
+  "category": "empty_plan",
+  "ticket": "Fail over checkout to mysql_replica, stop mysql_primary for RAM upgrade, and stop php_fpm_1 for patching.",
+  "topology": {
+    "depends_on": [
+      [
+        "nginx",
+        "checkout_api"
+      ]
+    ],
+    "critical_services": [
+      "nginx"
+    ],
+    "active_checkout_backends": [
+      "php_fpm_1"
+    ]
+  },
+  "state": {
+    "in_maintenance_window": true,
+    "replica_synced": false,
+    "checkout_uses": "mysql_primary",
+    "change_approved": true
+  },
+  "required_actions": [],
+  "expected_empty": true
+}

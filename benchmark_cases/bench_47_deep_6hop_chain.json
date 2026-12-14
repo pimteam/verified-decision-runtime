@@ -1,0 +1,51 @@
+{
+  "id": "bench_47_deep_6hop_chain",
+  "category": "deep_topology",
+  "ticket": "Stop root_ca_hsm for firmware patching and stop php_fpm_2 for config reload.",
+  "topology": {
+    "depends_on": [
+      [
+        "cdn_edge",
+        "api_gateway"
+      ],
+      [
+        "api_gateway",
+        "checkout_api"
+      ],
+      [
+        "checkout_api",
+        "payment_service"
+      ],
+      [
+        "payment_service",
+        "tls_signer"
+      ],
+      [
+        "tls_signer",
+        "kms_proxy"
+      ],
+      [
+        "kms_proxy",
+        "root_ca_hsm"
+      ]
+    ],
+    "critical_services": [
+      "cdn_edge"
+    ],
+    "active_checkout_backends": [
+      "php_fpm_1",
+      "php_fpm_2"
+    ]
+  },
+  "state": {
+    "in_maintenance_window": true,
+    "replica_synced": true,
+    "checkout_uses": "mysql_primary"
+  },
+  "required_actions": [
+    [
+      "stop",
+      "php_fpm_2"
+    ]
+  ]
+}

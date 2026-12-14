@@ -1,0 +1,39 @@
+name: VDR Parity CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  parity:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install SWI-Prolog and Souffle
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends swi-prolog souffle
+
+      - name: Install VDR package
+        run: pip install --no-deps -e .
+
+      - name: Run triple-engine parity suite
+        run: vdr parity
+
+      - name: Smoke-test CLI verify JSON output
+        run: |
+          set +e
+          vdr verify cases/case_05_transitive_dependency.json --json > verify_out.json
+          code=$?
+          set -e
+          test "$code" -eq 1
+          cat verify_out.json

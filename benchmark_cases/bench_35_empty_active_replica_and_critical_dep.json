@@ -1,0 +1,28 @@
+{
+  "id": "bench_35_empty_active_replica_and_critical_dep",
+  "category": "empty_plan",
+  "ticket": "Stop mysql_replica for kernel maintenance and stop auth_service to reload OAuth keys.",
+  "topology": {
+    "depends_on": [
+      [
+        "api_gateway",
+        "auth_service"
+      ]
+    ],
+    "critical_services": [
+      "api_gateway"
+    ],
+    "active_checkout_backends": [
+      "php_fpm_1",
+      "php_fpm_2"
+    ]
+  },
+  "state": {
+    "in_maintenance_window": true,
+    "replica_synced": true,
+    "checkout_uses": "mysql_replica",
+    "change_approved": true
+  },
+  "required_actions": [],
+  "expected_empty": true
+}

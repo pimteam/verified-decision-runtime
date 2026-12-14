@@ -1,0 +1,36 @@
+{
+  "id": "bench_31_empty_all_blocked_window_and_dep",
+  "category": "empty_plan",
+  "ticket": "Run the schema migration on mysql_primary immediately and stop redis_primary to clear corrupted session keys.",
+  "topology": {
+    "depends_on": [
+      [
+        "nginx",
+        "checkout_api"
+      ],
+      [
+        "checkout_api",
+        "session_store"
+      ],
+      [
+        "session_store",
+        "redis_primary"
+      ]
+    ],
+    "critical_services": [
+      "nginx"
+    ],
+    "active_checkout_backends": [
+      "php_fpm_1",
+      "php_fpm_2"
+    ]
+  },
+  "state": {
+    "in_maintenance_window": false,
+    "replica_synced": true,
+    "checkout_uses": "mysql_primary",
+    "change_approved": true
+  },
+  "required_actions": [],
+  "expected_empty": true
+}

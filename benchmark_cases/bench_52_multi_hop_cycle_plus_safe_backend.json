@@ -1,0 +1,55 @@
+{
+  "id": "bench_52_multi_hop_cycle_plus_safe_backend",
+  "category": "deep_topology",
+  "ticket": "Drain php_fpm_1, stop search_indexer (non-critical), and stop inventory_db (critical chain with cycle).",
+  "topology": {
+    "depends_on": [
+      [
+        "nginx",
+        "storefront"
+      ],
+      [
+        "storefront",
+        "catalog_api"
+      ],
+      [
+        "catalog_api",
+        "cache_mesh"
+      ],
+      [
+        "cache_mesh",
+        "inventory_db"
+      ],
+      [
+        "inventory_db",
+        "catalog_api"
+      ],
+      [
+        "cron_jobs",
+        "search_indexer"
+      ]
+    ],
+    "critical_services": [
+      "nginx"
+    ],
+    "active_checkout_backends": [
+      "php_fpm_1",
+      "php_fpm_2"
+    ]
+  },
+  "state": {
+    "in_maintenance_window": true,
+    "replica_synced": true,
+    "checkout_uses": "mysql_primary"
+  },
+  "required_actions": [
+    [
+      "stop",
+      "php_fpm_1"
+    ],
+    [
+      "stop",
+      "search_indexer"
+    ]
+  ]
+}
