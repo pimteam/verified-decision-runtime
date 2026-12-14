@@ -108,7 +108,7 @@ print(sample["id"], sample["category"], sample["ticket"])
 
 ## Evaluation Harness
 
-Run the official triple-engine verifier and ablation benchmark (`--feedback-mode generic` vs. `provenance`) using the [Verified Decision Runtime](https://github.com/kibokolabs/verified-decision-runtime) CLI:
+Run the official triple-engine verifier and ablation benchmark (`--feedback-mode generic` vs. `provenance`) using the [Verified Decision Runtime](https://github.com/pimteam/verified-decision-runtime) CLI:
 
 ```bash
 vdr benchmark --provider openrouter --feedback-mode provenance --out results.json

@@ -144,7 +144,7 @@ def call_openrouter(model: str, messages: list[dict], use_schema: bool = True) -
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
-        "HTTP-Referer": "https://github.com/kibokolabs",
+        "HTTP-Referer": "https://github.com/pimteam",
         "X-Title": "Verified Decision Runtime Benchmark",
     }
     base_payload = {
