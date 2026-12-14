@@ -1,0 +1,17 @@
+# Environment variables
+.env
+
+# Python bytecode and caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Packaging and build artifacts
+*.egg-info/
+dist/
+build/
+
+# Local benchmark outputs and generated HF export
+results_*.json
+hf_dataset/
