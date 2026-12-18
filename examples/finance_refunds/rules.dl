@@ -1,0 +1,70 @@
+// Souffle Datalog policy rules for the finance refunds example domain.
+
+.decl action(name: symbol)
+.input action
+
+.decl action_param(key: symbol, val: symbol)
+.input action_param
+
+.decl state_fact(key: symbol, val: symbol)
+.input state_fact
+
+.decl has_role(person: symbol, role: symbol)
+.input has_role
+
+.decl kyc_known()
+kyc_known() :- state_fact("kyc_verified", _).
+
+.decl has_approver()
+has_approver() :- action_param("approved_by", _).
+
+.decl valid_approver()
+valid_approver() :-
+    action_param("approved_by", Approver),
+    has_role(Approver, "manager").
+
+.decl violation(rule_id: symbol, reason: symbol, chain: symbol, fix_hint: symbol)
+.output violation
+
+.decl unknown_reason(rule_id: symbol, reason: symbol, fix_hint: symbol)
+.output unknown_reason
+
+unknown_reason(
+    "MISSING_KYC",
+    "Customer KYC verification status is unknown.",
+    "Fetch customer KYC status before retrying."
+) :-
+    action("issue_refund"),
+    !kyc_known().
+
+violation(
+    "FRAUD_FLAGGED",
+    "Customer account is flagged for fraud.",
+    "issue_refund -> fraud_flag=true -> block",
+    "Escalate to fraud team; do not issue refund."
+) :-
+    action("issue_refund"),
+    state_fact("fraud_flag", "true").
+
+violation(
+    "APPROVAL_REQUIRED",
+    "Refunds over 100 require manager approval.",
+    "issue_refund -> amount>100 -> no_approver",
+    "Obtain manager approval and pass approved_by."
+) :-
+    action("issue_refund"),
+    action_param("amount", Amt),
+    to_number(Amt) > 100,
+    !has_approver().
+
+violation(
+    "INVALID_APPROVER",
+    "Approver does not hold the manager role.",
+    "issue_refund -> approver -> not_manager",
+    "Use an approver with the manager role."
+) :-
+    action("issue_refund"),
+    action_param("amount", Amt),
+    to_number(Amt) > 100,
+    has_approver(),
+    !valid_approver().
