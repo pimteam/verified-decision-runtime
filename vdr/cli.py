@@ -148,6 +148,16 @@ def cmd_benchmark(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_mcp_proxy(args: argparse.Namespace) -> int:
+    from vdr.mcp.proxy import run_mcp_proxy_cli
+
+    proxy_argv = ["--config", args.config]
+    if args.audit:
+        proxy_argv.append("--audit")
+    proxy_argv.extend(args.upstream)
+    return run_mcp_proxy_cli(proxy_argv)
+
+
 def cmd_export_hf(args: argparse.Namespace) -> int:
     jsonl_path, readme_path, count = export_huggingface_dataset(
         cases_dir=Path(args.cases_dir),
@@ -230,6 +240,27 @@ def build_parser() -> argparse.ArgumentParser:
     p_hf.add_argument("--out-dir", default="hf_dataset", help="Output directory for JSONL and Dataset Card.")
     p_hf.add_argument("--repo-id", default="your-username/vdr-bench", help="Target Hugging Face dataset repo ID.")
     p_hf.set_defaults(func=cmd_export_hf)
+
+    p_mcp = sub.add_parser(
+        "mcp-proxy",
+        help="Run VDR as a stdio safety proxy in front of an MCP server.",
+    )
+    p_mcp.add_argument(
+        "--config",
+        required=True,
+        help="Path to the VDR JSON policy configuration file.",
+    )
+    p_mcp.add_argument(
+        "--audit",
+        action="store_true",
+        help="Write verdict audit logs to stderr.",
+    )
+    p_mcp.add_argument(
+        "upstream",
+        nargs=argparse.REMAINDER,
+        help="Upstream MCP server command (pass after '--').",
+    )
+    p_mcp.set_defaults(func=cmd_mcp_proxy)
 
     return parser
 
