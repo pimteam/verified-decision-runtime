@@ -1,0 +1,29 @@
+{
+  "require_parity": true,
+  "covered_tools": ["issue_refund"],
+  "unlisted_tools": "block",
+  "engines": [
+    {
+      "type": "python",
+      "factory": "examples.finance_refunds.rules:build_python_engine"
+    },
+    {
+      "type": "prolog",
+      "rules": "rules.pl"
+    },
+    {
+      "type": "datalog",
+      "rules": "rules.dl"
+    }
+  ],
+  "state": {
+    "values": {
+      "kyc_verified": true,
+      "fraud_flag": false
+    },
+    "facts": [
+      ["has_role", ["alice", "manager"]],
+      ["has_role", ["bob", "support_agent"]]
+    ]
+  }
+}

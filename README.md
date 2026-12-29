@@ -73,6 +73,73 @@ docker run --rm vdr parity
 docker run --rm --env-file .env vdr benchmark --category core
 ```
 
+## v2.0.0: Domain-Agnostic Policy Engine, `@runtime.guard`, and MCP Proxy
+
+VDR v2.0.0 generalizes the three-valued safety gate (`PASS` / `REJECT` / `UNKNOWN`) and exact provenance feedback beyond infrastructure plans so any AI agent can enforce custom symbolic policies with **zero external Python dependencies**.
+
+### Key Additions
+- **Domain-Agnostic Core (`vdr.core`)**: `Action`, `StateSnapshot`, `Fact`, `Provenance`, `Decision`, and `VDRRuntime` with optional multi-engine parity (`require_parity=True` fails closed as `UNKNOWN` on engine disagreement).
+- **Pluggable Policy Engines (`vdr.policies`)**: Load custom rules in Python (`PythonPolicyEngine`), SWI-Prolog (`PrologPolicyEngine`), or Soufflé Datalog (`DatalogPolicyEngine`) using a unified `violation/4` + `unknown_reason/3` contract.
+- **Python Middleware (`@runtime.guard`)**: Sync and async decorator supporting `on_block="raise"` (`GuardViolationError`) and `on_block="feedback"` (returns structured provenance directly to the agent for self-correction).
+- **MCP Stdio Safety Proxy (`vdr mcp-proxy`)**: Transparent JSON-RPC 2.0 proxy for Claude Code, Cursor, and any MCP client. Intercepts `tools/call`, blocks unsafe or unknown-state actions before they reach the upstream server, and returns `isError: true` with provenance. Fail-closed by design: a `tools/call` without a valid tool name is blocked as `UNKNOWN`, and tools not listed in the config's `covered_tools` are blocked as `UNKNOWN` (`UNCOVERED_TOOL`) unless `unlisted_tools: "allow"` is set for gradual rollout.
+
+### Quickstart: Guarding a Python Agent Tool
+
+```python
+from pathlib import Path
+from examples.finance_refunds.rules import build_python_engine
+from vdr.core import Action, Fact, StateSnapshot, VDRRuntime
+from vdr.policies import DatalogPolicyEngine, PrologPolicyEngine
+
+example_dir = Path("examples/finance_refunds")
+
+runtime = VDRRuntime(
+    engines=[
+        build_python_engine(),
+        PrologPolicyEngine(example_dir / "rules.pl"),
+        DatalogPolicyEngine(example_dir / "rules.dl"),
+    ],
+    state_provider=lambda _action: StateSnapshot(
+        values={"kyc_verified": True, "fraud_flag": False},
+        facts=(Fact("has_role", ("alice", "manager")),),
+    ),
+    require_parity=True,
+)
+
+@runtime.guard(action_name="issue_refund", on_block="feedback")
+def issue_refund(order_id: str, amount: float, approved_by: str | None = None) -> str:
+    return f"Refunded ${amount:.2f} for {order_id}"
+```
+
+Run the self-correction demo:
+
+```bash
+python -m examples.finance_refunds.demo_guard
+```
+
+### Quickstart: Guarding an MCP Server (`vdr mcp-proxy`)
+
+Wrap any stdio MCP server with a VDR policy config (e.g., in Claude Code `.mcp.json` or Cursor MCP settings):
+
+```json
+{
+  "mcpServers": {
+    "finance-guarded": {
+      "command": "vdr",
+      "args": [
+        "mcp-proxy",
+        "--config",
+        "/path/to/examples/finance_refunds/mcp_policy.json",
+        "--audit",
+        "--",
+        "python3",
+        "/path/to/examples/finance_refunds/mock_mcp_server.py"
+      ]
+    }
+  }
+}
+```
+
 ## Project Structure
 
 ```text
@@ -80,6 +147,10 @@ verified-decision-runtime/
 ├── vdr/
 │   ├── __init__.py
 │   ├── __main__.py
+│   ├── core/             # Domain-agnostic Action/Decision/VDRRuntime
+│   ├── policies/         # Python, SWI-Prolog, and Souffle policy engines
+│   ├── middleware/       # @runtime.guard decorator
+│   ├── mcp/              # MCP stdio safety proxy (vdr mcp-proxy)
 │   ├── engines.py        # Python, SWI-Prolog, and Souffle runners
 │   ├── benchmark.py      # Multi-turn OpenRouter benchmark harness
 │   └── cli.py            # CLI entrypoint (`vdr`)
@@ -88,6 +159,8 @@ verified-decision-runtime/
 │   └── rules.dl          # Souffle Datalog policy specification
 ├── cases/                # 8 unit parity test cases
 ├── benchmark_cases/      # 30 natural-language operational tickets
+├── examples/             # finance_refunds: guard demo, MCP policy, mock server
+├── tests/                # Unit and integration tests
 ├── scripts/              # Dataset generator scripts
 ├── Dockerfile
 ├── pyproject.toml

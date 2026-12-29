@@ -1,5 +1,7 @@
 # Environment variables
 .env
+venv/
+.venv*/
 
 # Python bytecode and caches
 __pycache__/
