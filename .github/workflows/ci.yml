@@ -2,7 +2,7 @@ name: VDR Parity CI
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "phase2-core"]
   pull_request:
     branches: ["main"]
 
@@ -29,8 +29,14 @@ jobs:
       - name: Install VDR package
         run: pip install --no-deps -e .
 
-      - name: Run triple-engine parity suite
+      - name: Run v1.0.0 triple-parity check
         run: vdr parity
+
+      - name: Run Phase 2 unit and integration tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Verify MCP proxy CLI entrypoint
+        run: vdr mcp-proxy --help
 
       - name: Smoke-test CLI verify JSON output
         run: |
