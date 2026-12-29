@@ -1,5 +1,7 @@
 {
   "require_parity": true,
+  "covered_tools": ["issue_refund"],
+  "unlisted_tools": "block",
   "engines": [
     {
       "type": "python",

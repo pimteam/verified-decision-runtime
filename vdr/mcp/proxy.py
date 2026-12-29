@@ -10,8 +10,8 @@ import threading
 from collections.abc import Sequence
 from typing import Any, TextIO
 
-from vdr.core import Action, Decision, VDRRuntime
-from vdr.mcp.config import load_runtime_from_config
+from vdr.core import Action, Decision, Provenance, VDRRuntime, Verdict
+from vdr.mcp.config import load_proxy_from_config
 
 
 def build_blocked_response(request_id: Any, decision: Decision) -> dict[str, Any]:
@@ -40,17 +40,31 @@ class MCPStdioProxy:
         upstream_cmd: Sequence[str],
         *,
         audit_stream: TextIO | None = None,
+        covered_tools: set[str] | None = None,
+        unlisted_tools: str = "block",
     ) -> None:
         if not upstream_cmd:
             raise ValueError("upstream_cmd must contain at least the server executable.")
+        if unlisted_tools not in ("block", "allow"):
+            raise ValueError(
+                f"Unsupported unlisted_tools mode {unlisted_tools!r}. Use 'block' or 'allow'."
+            )
         self.runtime = runtime
         self.upstream_cmd = list(upstream_cmd)
         self.audit_stream = audit_stream
+        self.covered_tools = covered_tools
+        self.unlisted_tools = unlisted_tools
 
     def _audit(self, message: str) -> None:
         if self.audit_stream is not None:
             self.audit_stream.write(f"[vdr-mcp] {message}\n")
             self.audit_stream.flush()
+
+    def _blocked(self, message: dict[str, Any], decision: Decision) -> dict[str, Any]:
+        # Notifications have no id and expect no JSON-RPC response.
+        if "id" not in message:
+            return {}
+        return build_blocked_response(message["id"], decision)
 
     def intercept_client_message(self, message: dict[str, Any]) -> dict[str, Any] | None:
         """Verify `tools/call` requests before forwarding to upstream.
@@ -62,13 +76,49 @@ class MCPStdioProxy:
             return None
 
         params = message.get("params") or {}
+        if not isinstance(params, dict):
+            params = {}
         tool_name = params.get("name")
         arguments = params.get("arguments") or {}
 
-        if not isinstance(tool_name, str) or not tool_name:
-            return None
+        if not isinstance(tool_name, str) or not tool_name.strip():
+            decision = Decision(
+                verdict=Verdict.UNKNOWN,
+                provenance=(
+                    Provenance(
+                        rule_id="INVALID_TOOL_CALL",
+                        reason="MCP tools/call is missing a valid tool name.",
+                        fix_hint="Provide a non-empty string for params.name.",
+                    ),
+                ),
+                engine="mcp-proxy",
+            )
+            self._audit(f"tool=<invalid> verdict={decision.verdict.value} engine={decision.engine}")
+            return self._blocked(message, decision)
         if not isinstance(arguments, dict):
             arguments = {}
+
+        if self.covered_tools is not None and tool_name not in self.covered_tools:
+            if self.unlisted_tools == "allow":
+                return None
+            decision = Decision(
+                verdict=Verdict.UNKNOWN,
+                provenance=(
+                    Provenance(
+                        rule_id="UNCOVERED_TOOL",
+                        reason=f"Tool {tool_name!r} is not covered by the VDR policy config.",
+                        fix_hint=(
+                            "Add policy rules for this tool or explicitly allow it "
+                            "in the MCP config."
+                        ),
+                    ),
+                ),
+                engine="mcp-proxy",
+            )
+            self._audit(
+                f"tool={tool_name} verdict={decision.verdict.value} engine={decision.engine}"
+            )
+            return self._blocked(message, decision)
 
         action = Action(
             name=tool_name,
@@ -82,11 +132,7 @@ class MCPStdioProxy:
 
         if decision.is_allowed:
             return None
-
-        # Notifications have no id and expect no JSON-RPC response.
-        if "id" not in message:
-            return {}
-        return build_blocked_response(message["id"], decision)
+        return self._blocked(message, decision)
 
     def run(
         self,
@@ -194,10 +240,9 @@ def run_mcp_proxy_cli(argv: Sequence[str] | None = None) -> int:
     if not upstream_cmd:
         parser.error("Missing upstream MCP server command. Pass it after '--'.")
 
-    runtime = load_runtime_from_config(args.config)
-    proxy = MCPStdioProxy(
-        runtime=runtime,
-        upstream_cmd=upstream_cmd,
+    proxy = load_proxy_from_config(
+        args.config,
+        upstream_cmd,
         audit_stream=sys.stderr if args.audit else None,
     )
     return proxy.run()

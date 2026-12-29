@@ -5,7 +5,11 @@ from __future__ import annotations
 import importlib
 import json
 from pathlib import Path
-from typing import Any
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any, TextIO
+
+if TYPE_CHECKING:
+    from vdr.mcp.proxy import MCPStdioProxy
 
 from vdr.core import Fact, PolicyEngine, StateSnapshot, VDRRuntime
 from vdr.policies import DatalogPolicyEngine, PrologPolicyEngine
@@ -58,15 +62,14 @@ def _build_static_snapshot(state_cfg: dict[str, Any]) -> StateSnapshot:
     return StateSnapshot(values=values, facts=facts)
 
 
-def load_runtime_from_config(config_path: str | Path) -> VDRRuntime:
-    """Load a VDRRuntime instance from a JSON configuration file."""
+def _load_config_data(config_path: str | Path) -> tuple[dict[str, Any], Path]:
     path = Path(config_path).resolve()
     if not path.is_file():
         raise FileNotFoundError(f"VDR MCP config file not found: {path}")
+    return json.loads(path.read_text(encoding="utf-8")), path.parent
 
-    data = json.loads(path.read_text(encoding="utf-8"))
-    config_dir = path.parent
 
+def _build_runtime(data: dict[str, Any], config_dir: Path) -> VDRRuntime:
     engine_specs = data.get("engines", [])
     if not engine_specs:
         raise ValueError("VDR MCP config must declare at least one engine in 'engines'.")
@@ -85,4 +88,45 @@ def load_runtime_from_config(config_path: str | Path) -> VDRRuntime:
         engines=engines,
         state_provider=state_provider,
         require_parity=require_parity,
+    )
+
+
+def load_runtime_from_config(config_path: str | Path) -> VDRRuntime:
+    """Load a VDRRuntime instance from a JSON configuration file."""
+    data, config_dir = _load_config_data(config_path)
+    return _build_runtime(data, config_dir)
+
+
+def load_proxy_from_config(
+    config_path: str | Path,
+    upstream_cmd: Sequence[str],
+    *,
+    audit_stream: TextIO | None = None,
+) -> MCPStdioProxy:
+    """Build an MCPStdioProxy, honouring covered_tools / unlisted_tools.
+
+    Without ``covered_tools`` in the config, coverage stays the policy
+    rules' responsibility (backward compatible). With it, unlisted tools
+    are blocked as UNKNOWN unless ``unlisted_tools`` is ``"allow"``.
+    """
+    from vdr.mcp.proxy import MCPStdioProxy
+
+    data, config_dir = _load_config_data(config_path)
+    covered_tools: set[str] | None = None
+    if data.get("covered_tools") is not None:
+        raw = data["covered_tools"]
+        if not isinstance(raw, list) or not all(isinstance(t, str) and t for t in raw):
+            raise ValueError("'covered_tools' must be a list of non-empty tool names.")
+        covered_tools = set(raw)
+    unlisted_tools = data.get("unlisted_tools", "block")
+    if unlisted_tools not in ("block", "allow"):
+        raise ValueError(
+            f"Unsupported unlisted_tools mode {unlisted_tools!r}. Use 'block' or 'allow'."
+        )
+    return MCPStdioProxy(
+        runtime=_build_runtime(data, config_dir),
+        upstream_cmd=upstream_cmd,
+        audit_stream=audit_stream,
+        covered_tools=covered_tools,
+        unlisted_tools=unlisted_tools,
     )

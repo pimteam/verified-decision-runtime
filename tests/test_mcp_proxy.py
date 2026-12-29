@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from vdr.mcp import MCPStdioProxy, load_runtime_from_config
+from vdr.mcp import MCPStdioProxy, load_proxy_from_config, load_runtime_from_config
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 EXAMPLE_DIR = REPO_ROOT / "examples" / "finance_refunds"
@@ -151,6 +151,64 @@ class TestMCPStdioProxy(unittest.TestCase):
             ]
             self.assertEqual(len(executed), 1)
             self.assertEqual(executed[0]["arguments"]["approved_by"], "alice")
+
+
+class TestMCPProxyHardening(unittest.TestCase):
+    """Fail-closed hardening; runs without swipl/souffle (no engine invoked)."""
+
+    def test_tools_call_without_name_blocked_unknown(self) -> None:
+        proxy = load_proxy_from_config(
+            CONFIG_PATH, [sys.executable, str(MOCK_SERVER_PATH)]
+        )
+        for params in ({}, {"name": ""}, {"name": 42}, {"arguments": {}}):
+            blocked = proxy.intercept_client_message(
+                {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": params}
+            )
+            self.assertIsNotNone(blocked)
+            assert blocked is not None
+            self.assertTrue(blocked["result"]["isError"])
+            text = blocked["result"]["content"][0]["text"]
+            self.assertIn("BLOCKED (UNKNOWN):", text)
+            self.assertIn("INVALID_TOOL_CALL", text)
+
+    def test_uncovered_tool_blocked_and_never_reaches_upstream(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="vdr_mcp_hardening_") as tmp_dir:
+            tmp = Path(tmp_dir)
+            log_file = tmp / "upstream_calls.jsonl"
+            config = tmp / "policy.json"
+            config.write_text(json.dumps({
+                "covered_tools": ["issue_refund"],
+                "unlisted_tools": "block",
+                "engines": [{
+                    "type": "python",
+                    "factory": "examples.finance_refunds.rules:build_python_engine",
+                }],
+                "state": {
+                    "values": {"kyc_verified": True, "fraud_flag": False},
+                    "facts": [["has_role", ["alice", "manager"]]],
+                },
+            }), encoding="utf-8")
+            cmd = [
+                sys.executable, "-m", "vdr.mcp.proxy",
+                "--config", str(config), "--",
+                sys.executable, str(MOCK_SERVER_PATH),
+                "--log-file", str(log_file),
+            ]
+            payload = json.dumps({
+                "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": {"name": "delete_database", "arguments": {}},
+            }) + "\n"
+            proc = subprocess.run(
+                cmd, input=payload, capture_output=True, text=True,
+                timeout=20.0, cwd=str(REPO_ROOT), check=False,
+            )
+            self.assertEqual(proc.returncode, 0, f"Proxy failed: {proc.stderr}")
+            response = json.loads(proc.stdout.strip())
+            self.assertTrue(response["result"]["isError"])
+            text = response["result"]["content"][0]["text"]
+            self.assertIn("BLOCKED (UNKNOWN):", text)
+            self.assertIn("UNCOVERED_TOOL", text)
+            self.assertFalse(log_file.exists() and log_file.read_text().strip())
 
 
 if __name__ == "__main__":
