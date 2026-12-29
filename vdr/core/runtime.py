@@ -75,3 +75,22 @@ class VDRRuntime:
             )
 
         return decisions[0]
+
+    def guard(
+        self,
+        *,
+        action_name: str | None = None,
+        on_block: str = "raise",
+        action_mapper: Callable[..., Action] | None = None,
+        on_decision: Callable[[Action, Decision], None] | None = None,
+    ) -> Callable[[Any], Any]:
+        """Return a decorator that guards a sync or async function using this runtime."""
+        from vdr.middleware.guard import guard as guard_decorator
+
+        return guard_decorator(
+            self,
+            action_name=action_name,
+            on_block=on_block,  # type: ignore[arg-type]
+            action_mapper=action_mapper,
+            on_decision=on_decision,
+        )
